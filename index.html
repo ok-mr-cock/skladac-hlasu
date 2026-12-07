@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hlasový skládač</title>
+<style>
+:root{--bg:#f6f7fb;--fg:#17202e;--mut:#7d8aa0;--ac:#2f6fed;--card:#fff;--ln:#d9deea;--ok:#1a8f4c;--bad:#c93a3a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1724;--fg:#e8eef7;--mut:#8b9ab3;--ac:#6ea0ff;--card:#18243a;--ln:#2a3a57;--ok:#4cc784;--bad:#ff7b7b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1724;--fg:#e8eef7;--mut:#8b9ab3;--ac:#6ea0ff;--card:#18243a;--ln:#2a3a57;--ok:#4cc784;--bad:#ff7b7b}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:8px 0 4px}
+.s{color:var(--mut);margin:0 0 14px}
+.tabs{display:flex;gap:8px;margin:12px 0}
+.tabs button{flex:1}
+button,.btn{background:var(--card);color:var(--fg);border:1px solid var(--ln);border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
+button.on,button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+button:disabled{opacity:.45;cursor:default}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:16px;margin:12px 0}
+.r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.r label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+canvas{width:100%;height:140px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;cursor:pointer;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{min-width:44px;padding:8px 6px}
+.chips button.m{opacity:.4}
+textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);min-height:90px}
+.n{font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.m{color:var(--mut);font-size:14px}
+[hidden]{display:none!important}
+.o{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Hlasový skládač</h1>
+<p class="s">Nahraj abecedu, program ji rozřeže na písmena a z nich poskládá libovolný text. Nahrávka zůstává jen v tomto zařízení.</p>
+<div class="r"><button id="exp">Stáhnout zálohu hlasu</button><label class="btn">Načíst zálohu<input id="imp" type="file" accept=".json" hidden></label></div>
+<div class="tabs"><button id="t1" class="on">1 · Rozřezání</button><button id="t2">2 · Přehrávač</button></div>
+
+<section id="p1">
+<div class="c">
+<b>Nahrávka s abecedou</b>
+<p class="m">Řekni všech 42 písmen za sebou v tomto pořadí, mezi nimi pauza asi půl sekundy a pokaždé stejným způsobem (buď názvy, nebo zvuky): <span class="o">a á b c č d ď e é ě f g h ch i í j k l m n ň o ó p q r ř s š t ť u ú ů v w x y ý z ž</span></p>
+<div class="r"><label class="btn">Vložit soubor<input id="f" type="file" accept="audio/*" hidden></label><button id="rec">● Nahrát mikrofonem</button></div>
+<p id="msg" class="m" aria-live="polite"></p>
+</div>
+<div id="ed" hidden>
+<div class="c">
+<div class="r"><span class="n" id="cnt"></span><span class="m">Klepnutím na část vlny řez zrušíš, klepnutím do mezery přidáš nový.</span></div>
+<canvas id="wv"></canvas>
+<div class="r" style="margin-top:10px">
+<label>Citlivost <input id="k" type="range" min="2" max="10" step="0.5" value="4"><span id="kv">4</span></label>
+<label>Min. pauza <input id="pz" type="range" min="0.1" max="0.6" step="0.05" value="0.25"><span id="pv">0,25 s</span></label>
+</div>
+<p class="m">Pozor: posuvníky řezy vypočítají znovu a ruční úpravy se zahodí.</p>
+<div class="chips" id="ch"></div>
+</div>
+<button class="p" id="sv" disabled>Uložit hlas do zařízení</button>
+</div>
+</section>
+
+<section id="p2" hidden>
+<div class="c">
+<p id="st" class="m"></p>
+<textarea id="tx" placeholder="Napiš slovo nebo větu…">Ahoj, já jsem robot.</textarea>
+<div class="r" style="margin:10px 0">
+<label>Rychlost <input id="rt" type="range" min="0.6" max="1.6" step="0.05" value="1"><span id="rv">1×</span></label>
+<label>Mezera <input id="gp" type="range" min="0" max="200" step="10" value="20"><span id="gv">20 ms</span></label>
+</div>
+<div class="r"><button class="p" id="say">▶ Řekni</button><button id="stop">■ Stop</button></div>
+<p class="m">Rychlost mění i výšku hlasu (jako zrychlený magnetofon). Znaky, které nejsou v abecedě, se přeskočí.</p>
+</div>
+</section>
+</main>
+<script>
+const L="a á b c č d ď e é ě f g h ch i í j k l m n ň o ó p q r ř s š t ť u ú ů v w x y ý z ž".split(" ");
+const $=s=>document.querySelector(s);
+let ctx,dec,blob,cuts=[],mr,mem=null,bank={},src=[],dl=null;
+const AC=()=>{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();return ctx};
+const msg=(t,c)=>{const m=$("#msg");m.textContent=t;m.className="m "+(c||"")};
+const decode=b=>b.arrayBuffer().then(a=>new Promise((r,j)=>AC().decodeAudioData(a,r,j)));
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("hlasy",1);r.onupgradeneeded=()=>r.result.createObjectStore("n");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function dbSet(v){mem=v;try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction("n","readwrite");t.objectStore("n").put(v,"hlas");t.oncomplete=res;t.onerror=()=>rej(t.error)});return true}catch(e){return false}}
+async function dbGet(){try{const d=await idb();return await new Promise((res,rej)=>{const q=d.transaction("n").objectStore("n").get("hlas");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}catch(e){return mem}}
+function slice(x,sr,k,pz){const fr=Math.round(sr*.01),n=Math.floor(x.length/fr),rms=new Float32Array(n);
+for(let i=0;i<n;i++){let s=0;for(let j=0;j<fr;j++){const v=x[i*fr+j];s+=v*v}rms[i]=Math.sqrt(s/fr)}
+const so=Array.from(rms).sort((a,b)=>a-b),noise=so[Math.floor(n*.2)];
+const hi=Math.max(noise*k,.005),lo=hi/2,mt=Math.round(pz/.01),seg=[];let st=-1,q=0;
+for(let i=0;i<n;i++){if(st<0){if(rms[i]>hi){st=i;q=0}}else{q=rms[i]<lo?q+1:0;if(q>=mt){const e=i-q+1;if(e-st>=8)seg.push([st,e]);st=-1}}}
+if(st>=0)seg.push([st,n]);
+return seg.map(([s,e])=>[Math.max(0,s*fr/sr-.02),Math.min(x.length/sr,e*fr/sr+.04)])}
+function cut(){if(!dec)return;cuts=slice(dec.getChannelData(0),dec.sampleRate,+$("#k").value,+$("#pz").value);show()}
+function show(){$("#ed").hidden=false;const ok=cuts.length===42;const c=$("#cnt");c.textContent="Nalezeno "+cuts.length+" z 42";c.className="n "+(ok?"ok":"bad");$("#sv").disabled=!ok;draw();
+const ch=$("#ch");ch.innerHTML="";L.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l;if(!cuts[i])b.className="m";b.onclick=()=>cuts[i]&&play(mk(dec,cuts)[i]);ch.appendChild(b)})}
+function draw(){const c=$("#wv"),r=window.devicePixelRatio||1,w=c.clientWidth,H=140;c.width=w*r;c.height=H*r;const g=c.getContext("2d");g.scale(r,r);
+const cs=getComputedStyle(document.documentElement),ac=cs.getPropertyValue("--ac").trim(),mu=cs.getPropertyValue("--mut").trim(),x=dec.getChannelData(0),n=x.length,st=Math.ceil(n/w);
+g.fillStyle=mu;for(let i=0;i<w;i++){let mn=0,mx=0;for(let j=i*st;j<Math.min(n,(i+1)*st);j++){const v=x[j];if(v<mn)mn=v;if(v>mx)mx=v}g.fillRect(i,H/2-mx*H*.48,1,Math.max(1,(mx-mn)*H*.48))}
+g.font="13px system-ui";cuts.forEach(([a,b],i)=>{const x1=a/dec.duration*w,x2=b/dec.duration*w;g.globalAlpha=.25;g.fillStyle=ac;g.fillRect(x1,0,x2-x1,H);g.globalAlpha=1;g.fillStyle=ac;g.fillText(L[i]||"?",x1+2,13)})}
+$("#wv").onclick=e=>{if(!dec)return;const t=e.offsetX/e.target.clientWidth*dec.duration,i=cuts.findIndex(([a,b])=>t>=a&&t<=b);if(i>=0)cuts.splice(i,1);else{cuts.push([t,Math.min(dec.duration,t+.35)]);cuts.sort((a,b)=>a[0]-b[0])}show()};
+function mk(d,c){const x=d.getChannelData(0),sr=d.sampleRate;return c.map(([a,b])=>{const s=Math.floor(a*sr),e=Math.min(x.length,Math.floor(b*sr)),n=e-s;if(n<=0)return null;const bf=AC().createBuffer(1,n,sr),y=bf.getChannelData(0);y.set(x.subarray(s,e));const f=Math.min(Math.floor(sr*.005),n>>1);for(let k=0;k<f;k++){y[k]*=k/f;y[n-1-k]*=k/f}return bf})}
+function play(bf,t,rate){const c=AC(),s=c.createBufferSource();s.buffer=bf;s.playbackRate.value=rate||1;s.connect(c.destination);s.start(t||0);src.push(s);return s}
+async function load(b){blob=b;msg("Zpracovávám…");try{dec=await decode(b)}catch(e){msg("Tenhle soubor se nepodařilo přečíst. Zkus jiný formát (m4a, mp3, wav).","bad");return}msg("Nahrávka je načtená ("+dec.duration.toFixed(1)+" s). Zkontroluj řezy.","");cut()}
+$("#f").onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$("#rec").onclick=async()=>{if(mr&&mr.state==="recording"){mr.stop();return}
+try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});mr=new MediaRecorder(s);const ch=[];mr.ondataavailable=e=>ch.push(e.data);mr.onstop=()=>{s.getTracks().forEach(t=>t.stop());$("#rec").textContent="● Nahrát mikrofonem";load(new Blob(ch,{type:mr.mimeType}))};mr.start();$("#rec").textContent="■ Zastavit"}
+catch(e){msg("Mikrofon tady nejde použít. Nahraj abecedu v telefonu (Diktafon) a vlož soubor.","bad")}};
+$("#k").oninput=e=>{$("#kv").textContent=e.target.value;cut()};
+$("#pz").oninput=e=>{$("#pv").textContent=(+e.target.value).toFixed(2).replace(".",",")+" s";cut()};
+$("#sv").onclick=async()=>{const ok=await dbSet({blob,cuts,type:blob.type});msg(ok?"Hlas je uložený. Přepni na Přehrávač.":"Do zařízení se uložit nepodařilo, ale hlas je k dispozici do zavření stránky. Stáhni zálohu.",ok?"ok":"bad");bank=await build(mem)};
+async function build(v){if(!v)return{};const d=await decode(v.blob),a=mk(d,v.cuts),o={};L.forEach((l,i)=>{if(a[i])o[l]=a[i]});return o}
+async function voice(){const v=await dbGet();bank=await build(v);const n=Object.keys(bank).length;$("#st").textContent=n?"Hlas je načtený ("+n+" písmen).":"Zatím tu není žádný hlas. Nejdřív ho rozřež v kroku 1 nebo načti zálohu.";$("#st").className="m "+(n?"ok":"bad")}
+function tab(n){$("#p1").hidden=n!==1;$("#p2").hidden=n!==2;$("#t1").className=n===1?"on":"";$("#t2").className=n===2?"on":"";if(n===2)voice()}
+$("#t1").onclick=()=>tab(1);$("#t2").onclick=()=>tab(2);
+$("#say").onclick=()=>{const c=AC();stop();const rate=+$("#rt").value,gap=+$("#gp").value/1000;let t=c.currentTime+.05;
+const m=$("#tx").value.toLowerCase().normalize("NFC").match(/ch|[a-záčďéěíňóřšťúůýž]|\s+/g)||[];
+for(const k of m){if(/\s/.test(k)){t+=.18/rate;continue}const b=bank[k];if(!b)continue;play(b,t,rate);t+=b.duration/rate+gap}};
+function stop(){src.forEach(s=>{try{s.stop()}catch(e){}});src=[]}
+$("#stop").onclick=stop;
+$("#rt").oninput=e=>$("#rv").textContent=(+e.target.value).toFixed(2).replace(/0$/,"").replace(".",",")+"×";
+$("#gp").oninput=e=>$("#gv").textContent=e.target.value+" ms";
+$("#exp").onclick=async()=>{const v=await dbGet();if(!v){alert_("Nejdřív hlas uložte.");return}
+if(!dl){alert_("Stahování tady není dostupné.");return}
+const r=new FileReader();r.onload=()=>dl.save({filename:"hlas.json",data:JSON.stringify({v:1,cuts:v.cuts,type:v.type,audio:r.result.split(",")[1]})}).catch(()=>{});r.readAsDataURL(v.blob)};
+function alert_(t){const m=document.querySelector("#msg");m.textContent=t;m.className="m bad";tab(1)}
+$("#imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text()),bin=atob(j.audio),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const v={blob:new Blob([u],{type:j.type}),cuts:j.cuts,type:j.type};await dbSet(v);bank=await build(v);tab(2)}catch(x){msg("Zálohu se nepodařilo načíst.","bad");tab(1)}};
+dl={save:({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=filename;document.body.appendChild(a);a.click();a.remove();return Promise.resolve()}};
+addEventListener("resize",()=>dec&&draw());
+</script>
+</body>
+</html>
