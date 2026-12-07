@@ -24,7 +24,7 @@ button:disabled{opacity:.45;cursor:default}
 canvas{width:100%;height:140px;background:var(--bg);border:1px solid var(--ln);border-radius:10px;cursor:pointer;display:block}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chips button{min-width:44px;padding:8px 6px}
-.chips button.m{opacity:.4}
+.chips button.m{opacity:.4}.chips button.p{opacity:1}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--fg);min-height:90px}
 .n{font-weight:700}.ok{color:var(--ok)}.bad{color:var(--bad)}
 .m{color:var(--mut);font-size:14px}
@@ -48,13 +48,13 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
 </div>
 <div id="ed" hidden>
 <div class="c">
-<div class="r"><span class="n" id="cnt"></span><span class="m">Klepnutím na část vlny řez zrušíš, klepnutím do mezery přidáš nový.</span></div>
-<canvas id="wv"></canvas>
+<div class="r"><span class="n" id="cnt"></span><span class="m">Písmena se přiřazují podle pořadí. Když nějaké chybí, <b>klikni na vlně do zvuku chybějícího písmene</b> (program najde hranice sám) a ostatní se posunou. Úsek jde přetáhnout za okraje nebo smazat.</span></div>
+<canvas id="wv"></canvas><input id="pn" type="range" min="0" max="1000" value="0" style="width:100%" hidden><div class="r" style="margin-top:10px"><button id="zo">− Oddálit</button><button id="zi">+ Přiblížit</button><button id="clr">Smazat vybraný úsek</button></div>
 <div class="r" style="margin-top:10px">
 <label>Citlivost <input id="k" type="range" min="2" max="10" step="0.5" value="4"><span id="kv">4</span></label>
 <label>Min. pauza <input id="pz" type="range" min="0.1" max="0.6" step="0.05" value="0.25"><span id="pv">0,25 s</span></label>
 </div>
-<p class="m">Pozor: posuvníky řezy vypočítají znovu a ruční úpravy se zahodí.</p>
+<p class="m">Posuvníky navrhnou řezy znovu a ruční úpravy se zahodí, proto je nastav jako první.</p>
 <div class="chips" id="ch"></div>
 </div>
 <button class="p" id="sv" disabled>Uložit hlas do zařízení</button>
@@ -91,15 +91,40 @@ const hi=Math.max(noise*k,.005),lo=hi/2,mt=Math.round(pz/.01),seg=[];let st=-1,q
 for(let i=0;i<n;i++){if(st<0){if(rms[i]>hi){st=i;q=0}}else{q=rms[i]<lo?q+1:0;if(q>=mt){const e=i-q+1;if(e-st>=8)seg.push([st,e]);st=-1}}}
 if(st>=0)seg.push([st,n]);
 return seg.map(([s,e])=>[Math.max(0,s*fr/sr-.02),Math.min(x.length/sr,e*fr/sr+.04)])}
-function cut(){if(!dec)return;cuts=slice(dec.getChannelData(0),dec.sampleRate,+$("#k").value,+$("#pz").value);show()}
-function show(){$("#ed").hidden=false;const ok=cuts.length===42;const c=$("#cnt");c.textContent="Nalezeno "+cuts.length+" z 42";c.className="n "+(ok?"ok":"bad");$("#sv").disabled=!ok;draw();
-const ch=$("#ch");ch.innerHTML="";L.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l;if(!cuts[i])b.className="m";b.onclick=()=>cuts[i]&&play(mk(dec,cuts)[i]);ch.appendChild(b)})}
-function draw(){const c=$("#wv"),r=window.devicePixelRatio||1,w=c.clientWidth,H=140;c.width=w*r;c.height=H*r;const g=c.getContext("2d");g.scale(r,r);
-const cs=getComputedStyle(document.documentElement),ac=cs.getPropertyValue("--ac").trim(),mu=cs.getPropertyValue("--mut").trim(),x=dec.getChannelData(0),n=x.length,st=Math.ceil(n/w);
-g.fillStyle=mu;for(let i=0;i<w;i++){let mn=0,mx=0;for(let j=i*st;j<Math.min(n,(i+1)*st);j++){const v=x[j];if(v<mn)mn=v;if(v>mx)mx=v}g.fillRect(i,H/2-mx*H*.48,1,Math.max(1,(mx-mn)*H*.48))}
-g.font="13px system-ui";cuts.forEach(([a,b],i)=>{const x1=a/dec.duration*w,x2=b/dec.duration*w;g.globalAlpha=.25;g.fillStyle=ac;g.fillRect(x1,0,x2-x1,H);g.globalAlpha=1;g.fillStyle=ac;g.fillText(L[i]||"?",x1+2,13)})}
-$("#wv").onclick=e=>{if(!dec)return;const t=e.offsetX/e.target.clientWidth*dec.duration,i=cuts.findIndex(([a,b])=>t>=a&&t<=b);if(i>=0)cuts.splice(i,1);else{cuts.push([t,Math.min(dec.duration,t+.35)]);cuts.sort((a,b)=>a[0]-b[0])}show()};
-function mk(d,c){const x=d.getChannelData(0),sr=d.sampleRate;return c.map(([a,b])=>{const s=Math.floor(a*sr),e=Math.min(x.length,Math.floor(b*sr)),n=e-s;if(n<=0)return null;const bf=AC().createBuffer(1,n,sr),y=bf.getChannelData(0);y.set(x.subarray(s,e));const f=Math.min(Math.floor(sr*.005),n>>1);for(let k=0;k<f;k++){y[k]*=k/f;y[n-1-k]*=k/f}return bf})}
+let sel=-1,vs=0,vl=1,dr=null;
+const cv=$("#wv"),xOf=t=>(t-vs)/vl*cv.clientWidth,tOf=x=>vs+x/cv.clientWidth*vl;
+function cut(){if(!dec)return;cuts=slice(dec.getChannelData(0),dec.sampleRate,+$("#k").value,+$("#pz").value);sel=-1;vs=0;vl=dec.duration;show()}
+function ctr(){if(cuts[sel]&&vl<dec.duration){vs=Math.min(Math.max(0,(cuts[sel][0]+cuts[sel][1])/2-vl/2),dec.duration-vl)}}
+function show(){$("#ed").hidden=false;const n=cuts.length,c=$("#cnt");c.textContent="Nalezeno "+n+" z 42"+(n<42?" · chybí "+(42-n):n>42?" · navíc "+(n-42):"");c.className="n "+(n===42?"ok":"bad");$("#sv").disabled=n!==42;
+const pn=$("#pn");pn.hidden=vl>=dec.duration-.01;if(!pn.hidden)pn.value=vs/(dec.duration-vl)*1000;draw();
+const ch=$("#ch");ch.innerHTML="";L.forEach((l,i)=>{const b=document.createElement("button");b.textContent=l;b.className=(i<n?"":"m")+(i===sel?" p":"");b.onclick=()=>{if(i<n){sel=i;ctr();stop();play(mk(dec,[cuts[i]])[0])}show()};ch.appendChild(b)})}
+function draw(){const c=cv,r=window.devicePixelRatio||1,w=c.clientWidth,H=140;c.width=w*r;c.height=H*r;const g=c.getContext("2d");g.scale(r,r);
+const cs=getComputedStyle(document.documentElement),ac=cs.getPropertyValue("--ac").trim(),mu=cs.getPropertyValue("--mut").trim(),x=dec.getChannelData(0),sr=dec.sampleRate,st=Math.max(1,Math.floor(vl*sr/w)),s0=Math.floor(vs*sr),sp=Math.max(1,st>>6);
+g.fillStyle=mu;for(let i=0;i<w;i++){let mn=0,mx=0;const a=s0+i*st,b=Math.min(x.length,a+st);for(let j=a;j<b;j+=sp){const v=x[j];if(v<mn)mn=v;if(v>mx)mx=v}g.fillRect(i,H/2-mx*H*.48,1,Math.max(1,(mx-mn)*H*.48))}
+g.font="13px system-ui";cuts.forEach((q,i)=>{const x1=xOf(q[0]),x2=xOf(q[1]);if(x2<0||x1>w)return;g.fillStyle=ac;g.globalAlpha=i===sel?.4:.18;g.fillRect(x1,0,x2-x1,H);g.globalAlpha=1;g.fillText(L[i]||"?",x1+3,14);if(i===sel){g.fillRect(x1-1.5,0,3,H);g.fillRect(x2-1.5,0,3,H)}});
+if(dr&&dr.tmp){g.fillStyle=ac;g.globalAlpha=.3;g.fillRect(xOf(dr.tmp[0]),0,xOf(dr.tmp[1])-xOf(dr.tmp[0]),H);g.globalAlpha=1}}
+function seg1(t){const x=dec.getChannelData(0),sr=dec.sampleRate,fr=Math.round(sr*.01),n=Math.floor(x.length/fr);
+if(!dec._r){const r=new Float32Array(n);for(let i=0;i<n;i++){let s=0;for(let j=0;j<fr;j++){const v=x[i*fr+j];s+=v*v}r[i]=Math.sqrt(s/fr)}dec._r=r}
+const r=dec._r,so=Array.from(r).sort((a,b)=>a-b),hi=Math.max(so[Math.floor(n*.2)]*(+$("#k").value),.005),lo=hi/2;let i=Math.min(n-1,Math.floor(t/.01));
+if(r[i]<lo){let f=-1;for(let d=1;d<=30;d++){if(i-d>=0&&r[i-d]>=hi){f=i-d;break}if(i+d<n&&r[i+d]>=hi){f=i+d;break}}if(f<0)return[t,Math.min(dec.duration,t+.35)];i=f}
+const gap=Math.round((+$("#pz").value)/.01);let a=i,b=i,q=0;
+for(let k=i;k>=0;k--){if(r[k]>=lo){a=k;q=0}else if(++q>=gap)break}
+q=0;for(let k=i;k<n;k++){if(r[k]>=lo){b=k;q=0}else if(++q>=gap)break}
+return[Math.max(0,a*.01-.02),Math.min(dec.duration,(b+1)*.01+.04)]}
+cv.style.touchAction="none";
+cv.onpointerdown=e=>{if(!dec)return;cv.setPointerCapture(e.pointerId);const x=e.offsetX,t=tOf(x),q=cuts[sel];dr=null;
+if(q&&Math.abs(x-xOf(q[0]))<14)dr={m:0};else if(q&&Math.abs(x-xOf(q[1]))<14)dr={m:1};
+else{const j=cuts.findIndex(z=>t>=z[0]&&t<=z[1]);if(j>=0){sel=j;stop();play(mk(dec,[cuts[j]])[0]);show();return}dr={m:2,t0:t}}};
+cv.onpointermove=e=>{if(!dr)return;const t=Math.min(dec.duration,Math.max(0,tOf(e.offsetX)));
+if(dr.m===2)dr.tmp=[Math.min(dr.t0,t),Math.max(dr.t0,t)];else if(dr.m===0)cuts[sel][0]=Math.min(t,cuts[sel][1]-.02);else cuts[sel][1]=Math.max(t,cuts[sel][0]+.02);draw()};
+cv.onpointerup=cv.onpointercancel=()=>{if(!dr)return;const d=dr;dr=null;let q;
+if(d.m===2){q=d.tmp&&d.tmp[1]-d.tmp[0]>=.03?d.tmp:seg1(d.t0);cuts.push(q)}else q=cuts[sel];
+cuts.sort((a,b)=>a[0]-b[0]);sel=cuts.indexOf(q);stop();play(mk(dec,[q])[0]);show()};
+function zm(f){if(!dec)return;const c=sel>=0?(cuts[sel][0]+cuts[sel][1])/2:vs+vl/2;vl=Math.min(dec.duration,Math.max(.4,vl*f));vs=Math.min(Math.max(0,c-vl/2),dec.duration-vl);show()}
+$("#zi").onclick=()=>zm(.5);$("#zo").onclick=()=>zm(2);
+$("#pn").oninput=e=>{vs=(dec.duration-vl)*e.target.value/1000;draw()};
+$("#clr").onclick=()=>{if(sel>=0){cuts.splice(sel,1);sel=-1;show()}};
+function mk(d,c){const x=d.getChannelData(0),sr=d.sampleRate;return c.map(q=>{if(!q)return null;const s=Math.floor(q[0]*sr),e=Math.min(x.length,Math.floor(q[1]*sr)),n=e-s;if(n<=0)return null;const bf=AC().createBuffer(1,n,sr),y=bf.getChannelData(0);y.set(x.subarray(s,e));const f=Math.min(Math.floor(sr*.005),n>>1);for(let k=0;k<f;k++){y[k]*=k/f;y[n-1-k]*=k/f}return bf})}
 function play(bf,t,rate){const c=AC(),s=c.createBufferSource();s.buffer=bf;s.playbackRate.value=rate||1;s.connect(c.destination);s.start(t||0);src.push(s);return s}
 async function load(b){blob=b;msg("Zpracovávám…");try{dec=await decode(b)}catch(e){msg("Tenhle soubor se nepodařilo přečíst. Zkus jiný formát (m4a, mp3, wav).","bad");return}msg("Nahrávka je načtená ("+dec.duration.toFixed(1)+" s). Zkontroluj řezy.","");cut()}
 $("#f").onchange=e=>e.target.files[0]&&load(e.target.files[0]);
@@ -125,7 +150,7 @@ if(!dl){alert_("Stahování tady není dostupné.");return}
 const r=new FileReader();r.onload=()=>dl.save({filename:"hlas.json",data:JSON.stringify({v:1,cuts:v.cuts,type:v.type,audio:r.result.split(",")[1]})}).catch(()=>{});r.readAsDataURL(v.blob)};
 function alert_(t){const m=document.querySelector("#msg");m.textContent=t;m.className="m bad";tab(1)}
 $("#imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text()),bin=atob(j.audio),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const v={blob:new Blob([u],{type:j.type}),cuts:j.cuts,type:j.type};await dbSet(v);bank=await build(v);tab(2)}catch(x){msg("Zálohu se nepodařilo načíst.","bad");tab(1)}};
-dl={save:({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=filename;document.body.appendChild(a);a.click();a.remove();return Promise.resolve()}};
+try{claude.use("downloads").then(d=>dl=d).catch(()=>{})}catch(e){}
 addEventListener("resize",()=>dec&&draw());
 </script>
 </body>
